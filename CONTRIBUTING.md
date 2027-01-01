@@ -1,4 +1,4 @@
-# 🤝 Contribuindo com o Teiú
+#  Contribuindo com o Teiú
 
 Obrigado pelo interesse em contribuir com o **Teiú**! Toda ajuda é bem-vinda — desde correções de bugs e novas regras de auditoria até melhorias em templates e documentação.
 
