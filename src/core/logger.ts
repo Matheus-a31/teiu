@@ -43,6 +43,27 @@ export const logger = {
     console.error(`${chalk.red('✗')} ${message}`);
   },
 
+  hint(message: string): void {
+    console.log(`  ${colors.muted('↳')} ${colors.muted(message)}`);
+  },
+
+  nextSteps(steps: string[]): void {
+    console.log();
+    console.log(`${chalk.bold(colors.primary('Pronto!'))} ${chalk.bold('Próximos passos:')}`);
+    for (const step of steps) {
+      console.log(`  ${colors.accent('›')} ${step}`);
+    }
+    console.log();
+  },
+
+  updateNotice(currentVersion: string, latestVersion: string, packageName = 'teiu'): void {
+    console.log();
+    console.log(
+      `${chalk.yellow('↑')} ${chalk.bold('Nova versão disponível:')} ${colors.muted(`v${currentVersion}`)} ${colors.muted('→')} ${chalk.green.bold(`v${latestVersion}`)}`,
+    );
+    console.log(`  ${colors.muted('Atualize com:')} ${colors.primary(`npm i -g ${packageName}`)}`);
+  },
+
   printResults(results: WriteFileResult[], targetDir?: string): void {
     console.log();
     for (const res of results) {

@@ -1,7 +1,10 @@
-export const VERSION = '0.1.0';
+export { VERSION } from './core/version.js';
 export * from './types/index.js';
 export * from './detectors/index.js';
 export * from './core/logger.js';
+export * from './core/errors.js';
+export * from './core/signals.js';
+export * from './core/update-notifier.js';
 export * from './core/template-engine.js';
 export * from './core/file-writer.js';
 export * from './generators/docker/spring.js';

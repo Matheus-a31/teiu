@@ -1,6 +1,10 @@
 import process from 'node:process';
 import { Command } from 'commander';
-import { detectProject } from '../detectors/index.js';
+import {
+  detectProjectOrFail,
+  reportCliError,
+  resolveTargetDirectory,
+} from '../core/errors.js';
 import { logger } from '../core/logger.js';
 
 export function createHabitatCommand(): Command {
@@ -8,27 +12,21 @@ export function createHabitatCommand(): Command {
 
   habitat
     .description('Detecta e exibe informações sobre o projeto e a infraestrutura existente')
+    .argument('[caminho]', 'Diretório raiz do projeto a ser analisado')
     .option('--json', 'Retorna o resultado em formato JSON')
     .option('-d, --dir <caminho>', 'Diretório raiz do projeto a ser analisado', process.cwd())
-    .action((options: { json?: boolean; dir: string }) => {
-      const info = detectProject(options.dir);
+    .action((caminho: string | undefined, options: { json?: boolean; dir: string }) => {
+      try {
+        const targetDir = resolveTargetDirectory(caminho, options.dir);
+        const info = detectProjectOrFail(targetDir, 'no diretório informado');
 
-      if (!info) {
         if (options.json) {
-          console.log(JSON.stringify({ error: 'Nenhum projeto suportado detectado.' }, null, 2));
+          console.log(JSON.stringify(info, null, 2));
         } else {
-          logger.error(
-            'Nenhum projeto suportado detectado no diretório (esperado Spring Boot ou NestJS).',
-          );
+          logger.habitat(info);
         }
-        process.exitCode = 1;
-        return;
-      }
-
-      if (options.json) {
-        console.log(JSON.stringify(info, null, 2));
-      } else {
-        logger.habitat(info);
+      } catch (error: unknown) {
+        reportCliError(error, Boolean(options.json));
       }
     });
 

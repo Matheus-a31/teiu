@@ -2,14 +2,19 @@ import path from 'node:path';
 import process from 'node:process';
 import { Command } from 'commander';
 import * as p from '@clack/prompts';
-import { detectProject } from '../detectors/index.js';
 import { generateSpringDocker } from '../generators/docker/spring.js';
 import { generateNestDocker } from '../generators/docker/nest.js';
 import { writeFileWithPolicy, type WriteFileResult } from '../core/file-writer.js';
+import {
+  detectProjectOrFail,
+  reportCliError,
+  resolveTargetDirectory,
+} from '../core/errors.js';
+import { promptConfirm } from '../core/prompt.js';
 import { logger, colors } from '../core/logger.js';
 
 export interface DockerCommandOptions {
-  dir: string;
+  dir?: string;
   dryRun?: boolean;
   force?: boolean;
   yes?: boolean;
@@ -22,103 +27,79 @@ export function createDockerCommand(): Command {
 
   docker
     .description('Gera Dockerfile multi-stage otimizado e .dockerignore para o projeto')
+    .argument('[caminho]', 'Diretório raiz do projeto')
     .option('-d, --dir <caminho>', 'Diretório raiz do projeto', process.cwd())
     .option('--dry-run', 'Simula a geração sem escrever arquivos no disco')
-    .option('--force', 'Sobrescreve arquivos existentes criando backup automático')
+    .option('-f, --force', 'Sobrescreve arquivos existentes criando backup automático')
     .option('-y, --yes', 'Pula confirmações e aceita os padrões')
     .option('--base-image <imagem>', 'Imagem base customizada para a etapa de runtime')
     .option('--json', 'Retorna o resultado da operação em formato JSON')
-    .action(async (options: DockerCommandOptions) => {
-      const targetDir = path.resolve(options.dir);
-      const info = detectProject(targetDir);
+    .action(async (caminho: string | undefined, options: DockerCommandOptions) => {
+      try {
+        const targetDir = resolveTargetDirectory(caminho, options.dir);
+        const info = detectProjectOrFail(targetDir, 'para geração do Dockerfile');
 
-      if (!info) {
-        if (options.json) {
-          console.log(JSON.stringify({ error: 'Nenhum projeto suportado detectado.' }, null, 2));
-        } else {
-          logger.error('Nenhum projeto suportado detectado para geração do Dockerfile.');
-        }
-        process.exitCode = 1;
-        return;
-      }
-
-      let generated;
-      if (info.stack === 'spring') {
-        generated = generateSpringDocker(info, { baseImage: options.baseImage });
-      } else if (info.stack === 'nest') {
-        generated = generateNestDocker(info, { baseImage: options.baseImage });
-      } else {
-        const msg = 'Geração de Dockerfile não suportada para esta stack.';
-        if (options.json) {
-          console.log(JSON.stringify({ error: msg }, null, 2));
-        } else {
-          logger.warn(msg);
-        }
-        return;
-      }
-
-      // Se não for --yes nem --json nem --dry-run, pede confirmação
-      if (!options.yes && !options.json && !options.dryRun) {
-        p.intro(colors.primary('🦎 Teiú — Geração de Container Docker'));
-        const stackDetails =
+        const generated =
           info.stack === 'spring'
-            ? `Stack: Spring Boot ${info.spring?.bootVersion}\nJava: ${info.spring?.javaVersion}\nPorta: ${info.port}`
-            : `Stack: NestJS\nNode: ${info.nest?.nodeVersion}\nPackage Manager: ${info.nest?.packageManager}\nPorta: ${info.port}`;
+            ? generateSpringDocker(info, { baseImage: options.baseImage })
+            : generateNestDocker(info, { baseImage: options.baseImage });
 
-        p.note(stackDetails, 'Parâmetros detectados');
+        // Se não for --yes nem --json nem --dry-run, pede confirmação
+        if (!options.yes && !options.json && !options.dryRun) {
+          p.intro(colors.primary('🦎 Teiú — Geração de Container Docker'));
+          const stackDetails =
+            info.stack === 'spring'
+              ? `Stack: Spring Boot ${info.spring?.bootVersion}\nJava: ${info.spring?.javaVersion}\nPorta: ${info.port}`
+              : `Stack: NestJS\nNode: ${info.nest?.nodeVersion}\nPackage Manager: ${info.nest?.packageManager}\nPorta: ${info.port}`;
 
-        const shouldProceed = await p.confirm({
-          message: 'Deseja gerar o Dockerfile e .dockerignore agora?',
-          initialValue: true,
-        });
+          p.note(stackDetails, 'Parâmetros detectados');
 
-        if (p.isCancel(shouldProceed) || !shouldProceed) {
-          p.cancel('Operação cancelada pelo usuário.');
+          const shouldProceed = await promptConfirm(
+            'Deseja gerar o Dockerfile e .dockerignore agora?',
+          );
+          if (!shouldProceed) {
+            return;
+          }
+        }
+
+        const results: WriteFileResult[] = [
+          writeFileWithPolicy(path.join(targetDir, 'Dockerfile'), generated.dockerfile, {
+            dryRun: options.dryRun,
+            force: options.force,
+            backup: true,
+          }),
+          writeFileWithPolicy(path.join(targetDir, '.dockerignore'), generated.dockerignore, {
+            dryRun: options.dryRun,
+            force: options.force,
+            backup: true,
+          }),
+        ];
+
+        if (options.json) {
+          console.log(
+            JSON.stringify(
+              {
+                success: true,
+                results,
+                dryRun: Boolean(options.dryRun),
+              },
+              null,
+              2,
+            ),
+          );
           return;
         }
-      }
 
-      // Escreve os arquivos
-      const dockerfilePath = path.join(targetDir, 'Dockerfile');
-      const dockerignorePath = path.join(targetDir, '.dockerignore');
+        logger.printResults(results, targetDir);
 
-      const dockerfileResult = writeFileWithPolicy(dockerfilePath, generated.dockerfile, {
-        dryRun: options.dryRun,
-        force: options.force,
-        backup: true,
-      });
-
-      const dockerignoreResult = writeFileWithPolicy(dockerignorePath, generated.dockerignore, {
-        dryRun: options.dryRun,
-        force: options.force,
-        backup: true,
-      });
-
-      const results: WriteFileResult[] = [dockerfileResult, dockerignoreResult];
-
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              success: true,
-              results,
-              dryRun: Boolean(options.dryRun),
-            },
-            null,
-            2,
-          ),
-        );
-        return;
-      }
-
-      logger.printResults(results);
-
-      if (!options.dryRun) {
-        console.log();
-        logger.info(`Próximos passos:`);
-        console.log(`    docker build -t app .`);
-        console.log(`    docker run -p ${info.port}:${info.port} app`);
-        console.log();
+        if (!options.dryRun) {
+          logger.nextSteps([
+            'docker build -t app .',
+            `docker run -p ${info.port}:${info.port} app`,
+          ]);
+        }
+      } catch (error: unknown) {
+        reportCliError(error, Boolean(options.json));
       }
     });
 
