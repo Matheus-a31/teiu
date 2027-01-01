@@ -1,4 +1,4 @@
-# 🧩 Guia de Templates — Teiú CLI
+#  Guia de Templates — Teiú CLI
 
 O Teiú separa estritamente a **lógica de decisão** (TypeScript em `src/generators/`) da **estrutura dos arquivos gerados** (templates [Handlebars](https://handlebarsjs.com/) em `src/templates/`).
 
