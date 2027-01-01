@@ -1,5 +1,5 @@
 <div align="center">
-<h1>🦎 Teiú</h1>
+<h1>Teiú</h1>
 <img width="104" height="111" alt="Mascote Teiú" src="https://github.com/user-attachments/assets/d458e562-4d4f-4555-b1cd-c7bd9193948c" />
 
 > **"Infra pronta, do jeito certo."**  
@@ -15,7 +15,7 @@ CLI open source que **detecta** sua stack (**Spring Boot** / **NestJS**), **gera
 
 ---
 
-## ⚡ Quick Start
+##  Quick Start
 
 Na raiz do seu projeto Spring Boot ou NestJS, rode sem instalar nada:
 
@@ -37,7 +37,7 @@ teiu init
 
 ---
 
-## ❓ Por que Teiú?
+##  Por que Teiú?
 
 Configurar infraestrutura em cada projeto novo geralmente significa copiar e colar um `Dockerfile` antigo de outro repositório — trazendo imagens gigantes de 800MB rodando como `root`, sem `HEALTHCHECK`, sem `.dockerignore`, e pipelines de CI lentos sem cache.
 
@@ -52,7 +52,7 @@ O **Teiú** resolve isso com três pilares:
 
 ---
 
-## 🎬 Demonstração
+##  Demonstração
 
 ### 1. Inicializando toda a infraestrutura (`teiu init`)
 
@@ -152,7 +152,7 @@ npx teiu habitat
 
 ---
 
-## 🛠️ Comandos da CLI
+##  Comandos da CLI
 
 | Comando | O que faz | Flags principais |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ npx teiu habitat
 
 ---
 
-## 🧩 Stacks Suportadas
+##  Stacks Suportadas
 
 | Stack | Detecção automática | Build / Gerenciador | Recursos gerados |
 | --- | --- | --- | --- |
@@ -178,7 +178,7 @@ npx teiu habitat
 
 ---
 
-## 🛡️ Segurança e Confiabilidade por Design
+##  Segurança e Confiabilidade por Design
 
 - **Nunca sobrescreve sem permissão**: arquivos existentes são preservados, a menos que `--force` seja informado.
 - **Backup automático**: ao usar `--force` ou `audit --fix`, o arquivo anterior é salvo como `<arquivo>.teiu-backup`.
@@ -188,15 +188,15 @@ npx teiu habitat
 
 ---
 
-## 📚 Documentação
+##  Documentação
 
-- [📖 Referência completa de comandos e flags](docs/commands.md)
-- [🧩 Arquitetura de templates e variáveis Handlebars](docs/templates.md)
-- [🤝 Guia de contribuição](CONTRIBUTING.md)
+- [ Referência completa de comandos e flags](docs/commands.md)
+- [ Arquitetura de templates e variáveis Handlebars](docs/templates.md)
+- [ Guia de contribuição](CONTRIBUTING.md)
 
 ---
 
-## 💻 Desenvolvimento Local
+##  Desenvolvimento Local
 
 ### Pré-requisitos
 
@@ -235,12 +235,12 @@ node bin/teiu.js doctor
 
 ---
 
-## 🤝 Como Contribuir
+##  Como Contribuir
 
 Contribuições são muito bem-vindas! Leia o [`CONTRIBUTING.md`](CONTRIBUTING.md) para ver o passo a passo de setup, padrões de código (Clean Code & DRY), testes e abertura de Pull Requests.
 
 ---
 
-## 📄 Licença
+##  Licença
 
 Distribuído sob a licença [MIT](LICENSE).
