@@ -1,4 +1,4 @@
-# 📖 Referência Completa de Comandos — Teiú CLI
+#  Referência Completa de Comandos — Teiú CLI
 
 Este documento detalha todos os comandos, argumentos, flags, exemplos de uso e formatos de saída JSON disponíveis no **Teiú**.
 
