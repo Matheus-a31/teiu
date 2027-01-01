@@ -1,5 +1,32 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
+import { registerTempFile, unregisterTempFile } from './signals.js';
+
+function writeAtomically(resolvedPath: string, content: string): void {
+  const parentDir = path.dirname(resolvedPath);
+  if (!fs.existsSync(parentDir)) {
+    fs.mkdirSync(parentDir, { recursive: true });
+  }
+
+  const baseName = path.basename(resolvedPath);
+  const uniqueSuffix = `${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const tempPath = path.join(parentDir, `.${baseName}.${uniqueSuffix}.teiu-tmp`);
+
+  registerTempFile(tempPath);
+  try {
+    fs.writeFileSync(tempPath, content, 'utf-8');
+    fs.renameSync(tempPath, resolvedPath);
+  } catch (error) {
+    if (fs.existsSync(tempPath)) {
+      fs.unlinkSync(tempPath);
+    }
+    throw error;
+  } finally {
+    unregisterTempFile(tempPath);
+  }
+}
 
 export interface WriteFileOptions {
   dryRun?: boolean;
@@ -39,13 +66,9 @@ export function writeFileWithPolicy(
     };
   }
 
-  // 2. Arquivo não existe: cria diretamente
+  // 2. Arquivo não existe: cria diretamente de forma atômica
   if (!fs.existsSync(resolvedPath)) {
-    const parentDir = path.dirname(resolvedPath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
-    fs.writeFileSync(resolvedPath, content, 'utf-8');
+    writeAtomically(resolvedPath, content);
     return {
       filePath: resolvedPath,
       fileName,
@@ -75,14 +98,14 @@ export function writeFileWithPolicy(
     };
   }
 
-  // 5. Sobrescrita com backup
+  // 5. Sobrescrita atômica com backup
   let backupPath: string | undefined;
   if (backup) {
     backupPath = `${resolvedPath}.teiu-backup`;
     fs.copyFileSync(resolvedPath, backupPath);
   }
 
-  fs.writeFileSync(resolvedPath, content, 'utf-8');
+  writeAtomically(resolvedPath, content);
 
   const backupNote = backupPath ? ` (backup salvo em ${path.basename(backupPath)})` : '';
   return {

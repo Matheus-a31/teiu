@@ -4,7 +4,7 @@ import process from 'node:process';
 import { spawnSync } from 'node:child_process';
 import { Command } from 'commander';
 import { logger, type DoctorCheck, type DoctorResult } from '../core/logger.js';
-import { VERSION } from '../index.js';
+import { VERSION } from '../core/version.js';
 
 function resolveSafeCommand(command: string): string {
   // Em sistemas Unix/Linux, prioriza diretórios fixos e seguros do sistema

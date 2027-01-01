@@ -1,15 +1,23 @@
 import path from 'node:path';
 import process from 'node:process';
 import { Command } from 'commander';
-import { detectProject } from '../detectors/index.js';
 import { generateGithubWorkflow } from '../generators/ci/github.js';
 import { writeFileWithPolicy, type WriteFileResult } from '../core/file-writer.js';
+import {
+  detectProjectOrFail,
+  reportCliError,
+  resolveTargetDirectory,
+  validateChoice,
+} from '../core/errors.js';
 import { logger } from '../core/logger.js';
+
+const ALLOWED_PROVIDERS = ['github', 'gitlab'] as const;
+const ALLOWED_REGISTRIES = ['ghcr', 'dockerhub', 'ecr'] as const;
 
 export interface CiCommandOptions {
   dir?: string;
   provider?: string;
-  registry?: 'ghcr' | 'dockerhub' | 'ecr';
+  registry?: string;
   force?: boolean;
   dryRun?: boolean;
   yes?: boolean;
@@ -23,11 +31,7 @@ export function createCiCommand(): Command {
     .description('Gera pipeline de CI/CD para seu projeto (GitHub Actions)')
     .argument('[caminho]', 'Diretório do projeto')
     .option('-d, --dir <caminho>', 'Diretório raiz do projeto', process.cwd())
-    .option(
-      '-p, --provider <provider>',
-      'Provider de CI/CD (github | gitlab)',
-      'github',
-    )
+    .option('-p, --provider <provider>', 'Provider de CI/CD (github | gitlab)', 'github')
     .option(
       '-r, --registry <registry>',
       'Container Registry para push da imagem (ghcr | dockerhub | ecr)',
@@ -38,73 +42,70 @@ export function createCiCommand(): Command {
     .option('-y, --yes', 'Não interativo, aceita respostas recomendadas', false)
     .option('--json', 'Saída estruturada em JSON', false)
     .action(async (caminho: string | undefined, options: CiCommandOptions) => {
-      const targetDir = path.resolve(caminho || options.dir || process.cwd());
-
-      let project;
       try {
-        project = detectProject(targetDir);
-      } catch (err: unknown) {
-        const errorMsg = err instanceof Error ? err.message : String(err);
-        if (options.json) {
-          console.log(JSON.stringify({ error: errorMsg, status: 'error' }, null, 2));
-          process.exitCode = 1;
+        const targetDir = resolveTargetDirectory(caminho, options.dir);
+        const provider = validateChoice(options.provider, ALLOWED_PROVIDERS, '--provider') ?? 'github';
+        const registry = validateChoice(options.registry, ALLOWED_REGISTRIES, '--registry') ?? 'ghcr';
+        const project = detectProjectOrFail(targetDir, 'para geração do CI');
+
+        if (provider === 'gitlab') {
+          const msg =
+            'O suporte ao GitLab CI está planejado para o release v0.2. Atualmente, o Teiú suporta GitHub Actions.';
+          if (options.json) {
+            console.log(
+              JSON.stringify({ error: msg, provider: 'gitlab', status: 'unsupported' }, null, 2),
+            );
+            return;
+          }
+          logger.warn(msg);
           return;
         }
-        logger.error(`Erro ao detectar stack do projeto: ${errorMsg}`);
-        process.exitCode = 1;
-        return;
-      }
 
-      if (!project) {
-        if (options.json) {
-          console.log(JSON.stringify({ error: 'Nenhum projeto suportado detectado.', status: 'error' }, null, 2));
-        } else {
-          logger.error('Nenhum projeto suportado detectado para geração do CI.');
-        }
-        process.exitCode = 1;
-        return;
-      }
+        const generated = generateGithubWorkflow(project, { registry });
+        const fullTargetPath = path.join(targetDir, generated.targetPath);
 
-      const provider = (options.provider || 'github').toLowerCase();
+        if (options.dryRun) {
+          if (options.json) {
+            console.log(
+              JSON.stringify(
+                {
+                  dryRun: true,
+                  targetPath: generated.targetPath,
+                  fullPath: fullTargetPath,
+                  content: generated.content,
+                },
+                null,
+                2,
+              ),
+            );
+            return;
+          }
 
-      if (provider === 'gitlab') {
-        const msg =
-          'O suporte ao GitLab CI está planejado para o release v0.2. Atualmente, o Teiú suporta GitHub Actions.';
-        if (options.json) {
-          console.log(
-            JSON.stringify({ error: msg, provider: 'gitlab', status: 'unsupported' }, null, 2),
-          );
+          logger.info(`[dry-run] Pipeline GitHub Actions (${generated.targetPath}):\n`);
+          console.log(generated.content);
           return;
         }
-        logger.warn(msg);
-        return;
-      }
 
-      if (provider !== 'github') {
-        const msg = `Provider de CI não suportado: ${provider}. Opções válidas: github, gitlab.`;
-        if (options.json) {
-          console.log(JSON.stringify({ error: msg, status: 'error' }, null, 2));
-          process.exitCode = 1;
-          return;
-        }
-        logger.error(msg);
-        process.exitCode = 1;
-        return;
-      }
+        const writeResult: WriteFileResult = writeFileWithPolicy(
+          fullTargetPath,
+          generated.content,
+          {
+            dryRun: options.dryRun,
+            force: options.force,
+            backup: true,
+          },
+        );
 
-      const registry = options.registry || 'ghcr';
-      const generated = generateGithubWorkflow(project, { registry });
-      const fullTargetPath = path.join(targetDir, generated.targetPath);
-
-      if (options.dryRun) {
         if (options.json) {
           console.log(
             JSON.stringify(
               {
-                dryRun: true,
+                status: writeResult.status,
                 targetPath: generated.targetPath,
                 fullPath: fullTargetPath,
-                content: generated.content,
+                backupPath: writeResult.backupPath,
+                provider: 'github',
+                registry,
               },
               null,
               2,
@@ -113,48 +114,9 @@ export function createCiCommand(): Command {
           return;
         }
 
-        logger.info(`[dry-run] Pipeline GitHub Actions (${generated.targetPath}):\n`);
-        console.log(generated.content);
-        return;
-      }
-
-      const writeResult: WriteFileResult = writeFileWithPolicy(
-        fullTargetPath,
-        generated.content,
-        {
-          dryRun: options.dryRun,
-          force: options.force,
-          backup: true,
-        },
-      );
-
-      if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              status: writeResult.status,
-              targetPath: generated.targetPath,
-              fullPath: fullTargetPath,
-              backupPath: writeResult.backupPath,
-              provider: 'github',
-              registry,
-            },
-            null,
-            2,
-          ),
-        );
-        return;
-      }
-
-      if (writeResult.status === 'created' || writeResult.status === 'updated') {
-        logger.success(writeResult.message);
-        if (writeResult.backupPath) {
-          logger.info(`Backup salvo em: ${path.relative(targetDir, writeResult.backupPath)}`);
-        }
-      } else if (writeResult.status === 'identical') {
-        logger.info(writeResult.message);
-      } else {
-        logger.warn(writeResult.message);
+        logger.printResults([writeResult], targetDir);
+      } catch (error: unknown) {
+        reportCliError(error, Boolean(options.json));
       }
     });
 
