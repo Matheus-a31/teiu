@@ -10,12 +10,41 @@ export async function runCliCommand(
   args: string[],
 ): Promise<string> {
   const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const prevExitCode = process.exitCode;
+  process.exitCode = undefined;
   try {
     const cmd = createCmd();
     await cmd.parseAsync(['node', cmdName, ...args]);
-    return logSpy.mock.calls.map((c) => c[0]).join('\n');
+    return [...logSpy.mock.calls, ...errSpy.mock.calls].map((c) => String(c[0] ?? '')).join('\n');
   } finally {
+    process.exitCode = prevExitCode;
     logSpy.mockRestore();
+    errSpy.mockRestore();
+  }
+}
+
+export async function runCliCapture(
+  createCmd: () => Command,
+  cmdName: string,
+  args: string[],
+): Promise<{ stdout: string; stderr: string; exitCode: number | undefined }> {
+  const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const prevExitCode = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    const cmd = createCmd();
+    await cmd.parseAsync(['node', cmdName, ...args]);
+    return {
+      stdout: logSpy.mock.calls.map((c) => String(c[0] ?? '')).join('\n'),
+      stderr: errSpy.mock.calls.map((c) => String(c[0] ?? '')).join('\n'),
+      exitCode: typeof process.exitCode === 'number' ? process.exitCode : undefined,
+    };
+  } finally {
+    process.exitCode = prevExitCode;
+    logSpy.mockRestore();
+    errSpy.mockRestore();
   }
 }
 
